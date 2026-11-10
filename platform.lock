@@ -1,0 +1,11 @@
+{
+  "schema": "bms-sils/platform-lock/1",
+  "repo": "https://github.com/bms-sils-team/BMS-sils-Application.git",
+  "tag": "s1-contracts-2026-11-11",
+  "commit": "00aeb6357ed07deff239d19730b89271cff6a391",
+  "contracts": {
+    "plant-port": "bms-sils/plant-port/1.0",
+    "pack-plugin": "bms-sils/pack-plugin/1",
+    "layout": "bms-sils/layout/1"
+  }
+}

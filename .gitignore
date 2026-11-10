@@ -1,0 +1,92 @@
+# Generated outputs, caches, local data and secrets. Nothing matched here is ever committed (CLAUDE.md).
+
+# --- run outputs and reports (the conformance kit writes its reports into reports/) ---
+runs/
+reports/
+Output/
+slcov_output/
+
+# --- Simulink and Simscape caches, code generation, compiled files ---
+slprj/
+**/slprj/
+*.slxc
+codegen/
+*.mexw64
+*.obj
+*.exp
+*.lib
+*.pdb
+*.dll
+
+# --- generated pack libraries ---
+# A plugin's build() writes its library into the lib_dir it is given (the platform clone's harness folder, or the
+# bench's test folder), never into this repository (CLAUDE.md). As a safety net, what Simscape Battery's buildBattery
+# and the sidecar write is ignored here: the library model and its data file, the generated package folders and the
+# sidecar. Hand-made files must not use the prefix bms_pack_. A plugin's own package (plugins/<id>/+bms_pack_<id>/)
+# stays tracked; a generated package next to it is caught by the check of CLAUDE.md before staging.
+bms_pack_*.slx
+bms_pack_*.mat
+bms_pack_*.json
++bms_pack_*/
+!/plugins/*/+bms_pack_*/
+*LumpingAdapters/
+build/
+
+# --- MATLAB and Simulink autosaves and backups ---
+*.asv
+*.autosave
+*.m~
+*.slx.r20*
+*.mdl.r20*
+
+# --- raw public datasets stay outside the repository (never commit copies) ---
+# Every folder named data/ is ignored except plugins/<id>/data/, where the plugin's parameter files with their
+# provenance and licence belong (listed under parameter_files in manifest.json).
+data/
+!plugins/*/data/
+*.mpr
+*.mpt
+# Dataset archives never enter git, not even in a plugin's data folder; the LG datasheet PDF stays in the platform.
+plugins/*/data/**/*.zip
+plugins/*/data/**/*.7z
+LG_Chem_INR21700_M50T_*.pdf
+
+# --- release scratch (release notes and summaries prepared before tagging; see docs/RELEASES.md) ---
+release_scratch/
+dist/
+
+# --- Python ---
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# --- layout editor dependencies ---
+node_modules/
+
+# --- secrets ---
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+*.token
+.git-credentials
+.netrc
+_netrc
+credentials.json
+id_rsa*
+id_ecdsa*
+id_ed25519*
+
+# --- local Claude Code settings ---
+.claude/settings.local.json
+
+# --- editors and OS ---
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store

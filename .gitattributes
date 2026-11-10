@@ -1,0 +1,47 @@
+# Line endings: LF in the repository and in every working copy, Windows included. Plugin files and layout files are
+# pinned by SHA-256 (in manifest.json and in the platform's jobs and lock), so a line-ending conversion would change
+# their identity. Read-only for teammate sessions: a change needs the team lead's yes (CLAUDE.md).
+* text=auto eol=lf
+
+# Windows scripts: stored with LF, checked out with CRLF.
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Binary files: never converted, never diffed as text.
+# MATLAB and Simulink
+*.slx binary
+*.slxc binary
+*.slxp binary
+*.mat binary
+*.mlx binary
+*.mlapp binary
+*.p binary
+*.sldd binary
+*.mldatx binary
+*.mltbx binary
+*.mlproj binary
+*.fig binary
+*.mexw64 binary
+*.dll binary
+# images, fonts, documents, archives (for example assets of the layout editor)
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.bmp binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.pdf binary
+*.xlsx binary
+*.xls binary
+*.docx binary
+*.pptx binary
+*.zip binary
+*.7z binary
+*.gz binary
+*.svg text
