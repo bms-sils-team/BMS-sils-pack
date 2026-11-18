@@ -42,18 +42,29 @@ Platform paths below are in the platform repository `bms-sils-team/BMS-sils-Appl
 - Attribution, as the platform's `docs/data_sources.md` asks: cite the dataset DOI, its authors and the linked paper,
   name the licence with its link, and say that the results are derived from the data, in every document that uses
   results derived from it.
-- Candidate for a thermal model (decision ARCH-17), not used yet: Marzook M.W. et al. (2022). Cell Cooling
-  Coefficient Data for Base Cooled LG M50T & Samsung 30Q. Zenodo. https://doi.org/10.5281/zenodo.6421061. Licence
-  CC BY 4.0. The platform lists it as optional thermal data.
+- Thermal model (decision ARCH-17, draft for step S10): Marzook M.W. et al. (2022). Cell Cooling Coefficient Data
+  for Base Cooled LG M50T & Samsung 30Q. Zenodo. https://doi.org/10.5281/zenodo.6421061. Licence CC BY 4.0. The
+  platform lists it as optional thermal data; its CCC_base is now used (table below, `docs/thermal_model.md`).
+- Only sources about the LG INR21700-M50T are used for cell values. Sources about the LG M50 (for example O'Regan et
+  al. 2022, Chen et al. 2020) are not used.
 
 ## Derived data files
 
 | plugin file | dataset (DOI) | licence | citation | method |
 |---|---|---|---|---|
-| none yet | | | | |
+| `plugins/m50t_pack/data/m50t_thermal.json` (draft; listed in `manifest.json` from step S4) | Marzook et al. 2022, https://doi.org/10.5281/zenodo.6421061; Li et al. 2024, https://doi.org/10.1016/j.jpowsour.2024.234701; Piombo et al. 2024, https://doi.org/10.17632/zh58byr53c.2; LG M50T specification Rev.0 (numbers only) | CC BY 4.0 (all three datasets and articles) | the `sources` block of the file; `docs/thermal_model.md` | `make_thermal_params.py`: published values copied (CCC_base 0.139 W/K, k radial 1.17 and axial 37.91 W/(m K), mass 69.25 g, diameter and height); priors computed from them (c_p as the mass-weighted mean of the layer values, R_amb = 1/(h A) with h = 30 W/(m² K), R_core = 1/(4 pi k_r L)) |
+| the `identified` block of the same file (empty until the first run) | Kirkaldy et al., LG M50T ageing data, https://doi.org/10.5281/zenodo.7235858 and https://doi.org/10.5281/zenodo.10637534 | CC BY 4.0 | Kirkaldy N., Samieian M.A., Offer G.J., Marinescu M., Patel Y. | `identify_thermal.py`: least squares of the one-node model on the measured surface temperature; heat I (V - U) from the records; every record named with its SHA-256; the data itself is not stored here |
 
 ## Layout editor libraries
 
+The editor (`tools/layout_editor/`) is written in plain HTML, CSS and JavaScript and uses only what the browser
+provides (SVG, Pointer Events, File API, File System Access API where available); its SHA-256 is a plain JavaScript
+implementation written for this repository. `check_layout.py` uses only the Python standard library.
+
 | library | version | licence | source | how it is used |
 |---|---|---|---|---|
-| none yet | | | | |
+| none | | | | |
+
+Values the editor uses: the default cell diameter 21.44 mm is the maximum diameter in the LG INR21700-M50T product
+specification Rev.0 (2018-07-16), page 5, which stays in the platform repository (`references/`); only the number is
+used here.

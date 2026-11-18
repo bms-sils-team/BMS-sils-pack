@@ -450,6 +450,30 @@ claude
 - 첫 릴리스는 배치와 셀 간격까지, 열 모델은 끈 상태를 권합니다. 열 모델은 그 뒤 팀장의 결정(온도의 의미, 온도
   결과 요구사항)을 거쳐 넣습니다.
 
+### 9-1. 배치 편집기 쓰기
+
+1. 파일 탐색기에서 `C:\Work\BMS_SILS\bms_sils_pack\tools\layout_editor\index.html`을 Edge나 Chrome으로 엽니다
+   (더블클릭). 설치할 것은 없고 인터넷도 필요 없습니다.
+2. 왼쪽에서 Ns, Np, 셀 간격, 하우징 크기를 정하고 "New"를 누르면 격자 배치가 만들어집니다. 셀을 끌어서 옮기고,
+   팔레트로 끌어 놓으면 빠지며, 팔레트의 셀을 다시 하우징으로 끌어 놓습니다. T·V 센서는 셀 위에 놓으면 그 셀에
+   붙습니다.
+3. 오른쪽 "Checks"에 오류가 없으면 "Save..."로 팩 클론의 `layouts\` 폴더에 `<이름>.layout.json`으로 저장합니다.
+4. Claude에게 "커밋해줘"라고 하면 줄바꿈 검사와 `check_layout.py` 검사를 한 뒤 커밋합니다. 배치 파일의 바이트가 곧
+   식별자(SHA-256)이므로 저장한 파일을 메모장 같은 편집기로 고치지 않습니다.
+
+자세한 사용법은 `tools/layout_editor/README.md`에 있습니다.
+
+### 9-2. 열 모델 초안 (S10 준비)
+
+1. 배치 편집기 오른쪽 "Thermal preview (estimate)"에 셀당 발열(W)과 주변 온도를 넣고 "Colour cells by
+   temperature"를 켜면 셀마다 추정 온도가 색으로 나옵니다. 배치끼리 비교하는 용도이며 검증된 예측이 아닙니다.
+2. 파라미터는 `plugins\m50t_pack\data\m50t_thermal.json`에 있고, 모든 값이 M50T 공개 자료(출처·라이선스 포함)에서
+   왔습니다. 이 파일은 손으로 고치지 않고 `make_thermal_params.py`나 `identify_thermal.py`로만 다시 만듭니다.
+3. 측정 데이터로 열용량과 주변 열저항을 식별하려면 Imperial M50T 데이터(Zenodo 7235858, 10637534)를 저장소 **밖**에
+   받고, `docs\thermal_model.md`의 학습/검증 기록 표를 먼저 채운 뒤 Claude에게 "열 파라미터 식별해줘"라고 합니다.
+   명령은 `py -3.12 -P plugins/m50t_pack/thermal_ref/identify_thermal.py --fit "<CSV>" --holdout "<CSV>" --write`입니다.
+4. 시험: `py -3.12 -P -m unittest discover -s tests/thermal -v` (numpy, scipy 필요).
+
 ## 10. 꼭 지킬 규칙
 
 1. 내 저장소는 팩 저장소 하나입니다. 플랫폼 클론은 읽기 전용입니다. Claude는 거기서 git으로는 태그 받기·옮기기·상태
