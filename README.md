@@ -24,6 +24,12 @@ does every git step; [`CLAUDE.md`](CLAUDE.md) holds its rules.
 - `platform.lock`은 팀원 PC의 읽기 전용 플랫폼 클론이 맞춰야 할 태그와 커밋입니다. 지금은 S1 병합 뒤의 태그
   `s1-contracts-2026-11-11`(커밋 `00aeb63`)을 가리킵니다.
 - 로컬 폐루프 실행(override)은 개발용 확인일 뿐이며 시연·릴리스 증거가 아닙니다.
+- 드래그 앤 드롭 배치 편집기가 `tools/layout_editor/`에 들어왔습니다. `index.html`을 Edge나 Chrome에서 열면 설치 없이
+  동작하고, 브라우저 없이 검사하는 `check_layout.py`와 시험(`tests/layout_editor/`)이 함께 있습니다.
+- M50T 열 모델 초안(S10 준비)이 들어왔습니다. M50T 공개 자료만 쓴 파라미터 파일
+  (`plugins/m50t_pack/data/m50t_thermal.json`), Python 기준 모델과 측정 데이터 식별 도구
+  (`plugins/m50t_pack/thermal_ref/`), 편집기의 열 미리보기, 시험(`tests/thermal/`)입니다. 설계와 한계는
+  `docs/thermal_model.md`에 있습니다.
 
 ## What the pack is
 
@@ -54,6 +60,17 @@ Until a platform tag with pack tooling exists, the closed loop runs only the pla
 no loop comes first: the layout editor and layout files, thermal data sources with their provenance and licence, and
 reading the contracts.
 
+The layout editor is in `tools/layout_editor/`: open `index.html` in Edge or Chrome, place cells and sensors by drag and
+drop, save canonical `.layout.json` files. `check_layout.py` checks layout files without a browser, and
+`tests/layout_editor/` tests both (`tools/layout_editor/README.md`). Its header follows `layouts/README.md` until the
+platform's `contracts/layout/1/` at the locked tag can be read; its `plugin` body is a proposal for the first plugin.
+
+A draft of the thermal model for step S10 is in place ahead of the plugin: `plugins/m50t_pack/data/m50t_thermal.json`
+(every number from a public LG INR21700-M50T source with a CC BY 4.0 licence), the Python reference and the
+identification tool in `plugins/m50t_pack/thermal_ref/`, a steady-state preview in the layout editor, and
+`tests/thermal/`. The heat capacity and the resistance to ambient are priors until `identify_thermal.py` is run on the
+Imperial College M50T records; design, sources and limits are in [`docs/thermal_model.md`](docs/thermal_model.md).
+
 ## How the pack reaches the platform
 
 1. Change a plugin on a branch here, check it at the platform tag of `platform.lock` (`tools/pack_check.ps1`, from
@@ -81,12 +98,17 @@ platform.lock          the platform tag and commit this repository builds and ch
 .gitattributes         LF line endings and binary file types (read-only for teammate sessions)
 .gitignore             generated outputs, caches, local data and secrets that are never committed
 docs/RELEASES.md       how a release is made and imported, its gates, the lock files
-plugins/               pack plugins, one folder per plugin id (plugins/README.md)
+docs/thermal_model.md  the M50T thermal model: equations, sources, identification, Simscape plan
+plugins/               pack plugins, one folder per plugin id (plugins/README.md); today only
+                       m50t_pack/data/ and m50t_pack/thermal_ref/ (thermal draft)
 layouts/               layout files written by the layout editor (layouts/README.md)
-tools/layout_editor/   the drag-and-drop layout editor (tools/layout_editor/README.md)
+tools/layout_editor/   the drag-and-drop layout editor: index.html, editor.js, layout_core.js, style.css,
+                       check_layout.py (tools/layout_editor/README.md)
+tests/layout_editor/   tests of the layout editor's file rules, with two editor-made fixture layouts
+tests/thermal/         tests of the thermal parameters, model, identification and the editor's preview
 ```
 
-Later: `tools/pack_check.ps1` and `CHANGELOG.md` with the first plugin (S4), `tests/` and more `docs/` as needed.
+Later: `tools/pack_check.ps1` and `CHANGELOG.md` with the first plugin (S4), more `tests/` and `docs/` as needed.
 
 The platform clone sits next to this one, for example `C:\Work\BMS_SILS\bms_sils` beside
 `C:\Work\BMS_SILS\bms_sils_pack`. On the teammate's PC it is read-only: Claude only fetches, switches it to the tag in

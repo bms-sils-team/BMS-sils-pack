@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BMS SILS pack layout editor</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <h1>Pack layout editor <span class="muted">bms-sils/layout/1</span></h1>
+  <div class="actions">
+    <button id="btn-new" title="Start a new layout with the pack settings on the left">New</button>
+    <button id="btn-open" title="Open a .layout.json file (you can also drop the file on this page)">Open&hellip;</button>
+    <button id="btn-save" class="primary" title="Save the canonical .layout.json (blocked while there are errors)">Save&hellip;</button>
+    <span class="sep"></span>
+    <button id="btn-grid" title="Place every cell on a grid: series group k on row k">Arrange: grid</button>
+    <button id="btn-stagger" title="Place every cell in staggered rows (hexagonal packing)">Arrange: staggered</button>
+    <button id="btn-fit" title="Shrink or grow the housing to the placed cells plus the margin">Fit housing</button>
+    <span class="sep"></span>
+    <button id="btn-undo" title="Undo (Ctrl+Z)">Undo</button>
+    <button id="btn-redo" title="Redo (Ctrl+Y)">Redo</button>
+    <button id="btn-view" title="Zoom to the housing">Zoom to fit</button>
+  </div>
+  <input id="file-input" type="file" accept=".json,application/json" hidden>
+</header>
+
+<div class="layout">
+  <aside class="panel left">
+    <section>
+      <h2>Pack</h2>
+      <div class="form">
+        <label>Ns (series groups)<input id="in-ns" type="number" min="1" max="16" step="1"></label>
+        <label>Np (cells per group)<input id="in-np" type="number" min="1" max="8" step="1"></label>
+        <label>Cell diameter, mm<input id="in-diam" type="number" min="1" step="0.01"></label>
+        <label>Spacing (gap), mm<input id="in-spacing" type="number" min="0" step="0.1"></label>
+        <label>Housing width, mm<input id="in-width" type="number" min="1" step="0.5"></label>
+        <label>Housing height, mm<input id="in-height" type="number" min="1" step="0.5"></label>
+        <label>Margin for arrange, mm<input id="in-margin" type="number" min="0" step="0.5"></label>
+        <label>Snap grid, mm<input id="in-grid" type="number" min="0" step="0.5"></label>
+      </div>
+      <button id="btn-apply" class="wide">Apply pack settings</button>
+      <p class="hint">Margin and snap grid are editor settings; they are not saved in the file.</p>
+    </section>
+
+    <section id="palette">
+      <h2>Palette</h2>
+      <p class="hint">Drag a cell or a sensor onto the housing. Drag a placed cell or sensor back here to remove it.</p>
+      <h3>Unplaced cells <span id="unplaced-count" class="muted"></span></h3>
+      <div id="tokens-cells" class="tokens"></div>
+      <h3>Sensors</h3>
+      <div class="tokens">
+        <div class="token sensor temperature" data-sensor="temperature" title="Drop on a cell to attach it, or on free space for a position">T</div>
+        <div class="token sensor voltage" data-sensor="voltage" title="Drop on a cell to attach it, or on free space for a position">V</div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Legend</h2>
+      <p class="hint">Label k-j: series group k (k = 1 at the + terminal), cell j of that group. Colour follows k.
+        Thin lines join the cells of one group; the dashed line runs from group 1 to group Ns.</p>
+    </section>
+  </aside>
+
+  <main class="canvas-wrap" id="canvas-wrap">
+    <svg id="canvas" xmlns="http://www.w3.org/2000/svg" tabindex="0" aria-label="Housing and cell layout"></svg>
+    <div id="drop-hint" class="drop-hint" hidden>Drop a .layout.json file to open it</div>
+  </main>
+
+  <aside class="panel right">
+    <section>
+      <h2>Selection</h2>
+      <div id="props" class="form"><p class="hint">Click a cell or a sensor.</p></div>
+    </section>
+    <section>
+      <h2>Checks <span id="check-summary" class="muted"></span></h2>
+      <ul id="checks" class="checks"></ul>
+    </section>
+    <section>
+      <h2>Thermal preview <span class="muted">(estimate)</span></h2>
+      <div class="form">
+        <label>Heat per cell, W<input id="th-q" type="number" min="0" step="0.1" value="0.5"></label>
+        <label>Ambient, degC<input id="th-amb" type="number" step="1" value="25"></label>
+        <label>Gap medium k, W/(m K)<input id="th-k" type="number" min="0.001" step="0.001" value="0.026"></label>
+        <label>Base cooling plate<input id="th-base" type="checkbox"></label>
+        <label>Colour cells by temperature<input id="th-colour" type="checkbox"></label>
+      </div>
+      <p id="th-result" class="small"></p>
+      <p class="hint">Steady state of the one-node-per-cell network of plugins/m50t_pack (thermal_model.py) with the M50T
+        parameters of data/m50t_thermal.json. For comparing layouts only: the effect of spacing rests on stated
+        assumptions that no public M50T pack measurement checks. It does not change the saved file.</p>
+    </section>
+    <section>
+      <h2>File</h2>
+      <div class="form">
+        <label>File name<input id="in-name" type="text" spellcheck="false"></label>
+      </div>
+      <p class="mono small">SHA-256 of the bytes a save writes:<br><span id="sha">-</span></p>
+      <p class="hint">The SHA-256 is the layout's identity. Any change, even one cell moved by 0.01 mm, gives a new one.</p>
+    </section>
+  </aside>
+</div>
+
+<footer class="status" id="status"></footer>
+
+<script src="layout_core.js"></script>
+<script src="editor.js"></script>
+</body>
+</html>

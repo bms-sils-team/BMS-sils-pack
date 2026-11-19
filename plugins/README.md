@@ -1,13 +1,17 @@
 # plugins/
 
-One folder per pack plugin (module M04 PACK). Empty in the first commit; the first plugin, `m50t_pack` 0.1.0, comes
-with step S4 (from the template plugin of step S2b or a copy of the platform's reference plugin `m50t_rc2h`). This
+One folder per pack plugin (module M04 PACK). The first plugin, `m50t_pack` 0.1.0, comes with step S4 (from the template plugin of step S2b or a copy of the platform's reference plugin `m50t_rc2h`). This
 page summarises the plant port and the manifest; the platform's contracts at the tag of `platform.lock` are
 authoritative: `contracts/plant_port/1.0/` and `contracts/pack_plugin/1/` (drafts from step S1).
 
+Ahead of it, `m50t_pack/` holds only the thermal draft for step S10: `data/m50t_thermal.json` (parameters with
+sources) and `thermal_ref/` (Python reference and identification; [`docs/thermal_model.md`](../docs/thermal_model.md)).
+They are not part of any manifest yet and reach the platform only through a release once the plugin lists them.
+
 ## 한국어 요약
 
-- 플러그인마다 폴더 하나(`plugins/<id>/`)를 둡니다. 첫 플러그인 `m50t_pack` 0.1.0은 S4에서 들어옵니다.
+- 플러그인마다 폴더 하나(`plugins/<id>/`)를 둡니다. 첫 플러그인 `m50t_pack` 0.1.0은 S4에서 들어옵니다. 지금
+  `m50t_pack/`에는 S10 열 모델 초안(`data/m50t_thermal.json`, `thermal_ref/`)만 있습니다.
 - 플러그인은 MATLAB 패키지 `+bms_pack_<id>`로 plant port 1.0 함수 다섯 개(`manifest`, `build`, `defaults`,
   `variables`, `facts`)를 구현합니다. 입력은 전류 지령 `i_cmd_a`, 출력은 그룹 전압 `v_group_v`(1×Ns)와 팩 전류
   `i_pack_a`입니다.

@@ -13,6 +13,10 @@ commit; a default 3S4P layout comes with the first plugin (step S4). The platfor
   계약 초안만 있으므로 머리말 규칙은 배치 편집기의 검사와 검토로 지킵니다. 판정(오라클)은 배치 파일을 읽지 않습니다.
 - 파일 바이트가 곧 식별자(SHA-256)이므로 줄바꿈(LF)이나 서식을 함부로 바꾸지 않습니다. 첫 기본 배치(3S4P)는 S4에서
   들어옵니다.
+- 배치 편집기(`tools/layout_editor/index.html`)가 생겼습니다. 셀과 센서를 드래그 앤 드롭으로 놓고, 항상 같은 정규
+  형식의 바이트로 저장합니다. 좌표는 하우징 안쪽 왼쪽 아래가 원점, x 오른쪽, y 위쪽, mm, 셀 중심입니다.
+- 편집기가 `plugin`에 쓰는 본문(`cell_diameter_mm`, `spacing_mm`, `housing`)은 첫 플러그인을 위한 제안이며, 플러그인을
+  만들 때 확정합니다. 브라우저 없이 검사하려면 `tools/layout_editor/check_layout.py`를 씁니다.
 
 ## File format (`bms-sils/layout/1`)
 
@@ -32,6 +36,25 @@ A JSON file `layouts/<name>.layout.json` (for example `3s4p_default.layout.json`
 - Keep the bytes stable: LF line endings (`.gitattributes`), no wall-clock times, no absolute paths. Any edit, even a
   re-indent, is a new layout with a new SHA-256.
 
+## Coordinates and the body the layout editor writes
+
+The editor (`tools/layout_editor/`, see its `README.md`) uses these conventions until the platform's contract or the
+first plugin says otherwise:
+
+- Millimetres, top view of the housing; origin at the lower-left inner corner of the housing, x to the right, y up;
+  `x_mm`, `y_mm` of a cell is the centre of its axis; positions rounded to 0.01 mm.
+- The `plugin` body it writes (a proposal for `m50t_pack`, fixed when that plugin is written):
+
+| field | meaning |
+|---|---|
+| `cell_diameter_mm` | can diameter used for the geometry checks; default 21.44 mm, the datasheet maximum of the M50T |
+| `spacing_mm` | the intended gap between neighbouring cans, edge to edge |
+| `housing` | `shape` (`rectangle`), `width_mm`, `height_mm`: the inner size of the housing |
+
+- Fields it does not know, in `plugin`, in a cell or in a sensor, are kept as they are.
+- Canonical bytes: two-space indent, LF, one final newline, fixed key order, cells sorted by (k, j), sensors by id. A
+  canonical file opened and saved again keeps its SHA-256. `check_layout.py` reports a file that is not canonical.
+
 ## What the platform does with a layout
 
 Planned: none of this runs yet. The platform's layout contract is a draft that no code enforces, and the pack host
@@ -44,8 +67,15 @@ Planned: none of this runs yet. The platform's layout contract is a draft that n
   It imports no code from this repository, and the oracle never reads a layout file.
 - Without a thermal model, spacing and layout have no physical effect; the plugin says so in `facts`.
 
-## Tests (with the first plugin)
+## Tests
+
+Now (`tests/layout_editor/`, `py -3.12 -P -m unittest discover -s tests/layout_editor -v`):
+
+- The editor's own header and geometry checks, in the browser code and in `check_layout.py`, with a cross-check of the
+  two when Node.js is installed.
+- A round trip: a canonical layout loaded and saved again gives the same bytes.
+
+With the first plugin:
 
 - Header validation with the platform's validator, from the pinned platform clone.
-- A round trip: the editor loads a layout and saves it again with the same header.
 - One layout per tested Ns x Np in the kit's loop level.
