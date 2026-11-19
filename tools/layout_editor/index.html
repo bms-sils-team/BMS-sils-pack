@@ -86,6 +86,8 @@
         <label>Colour cells by temperature<input id="th-colour" type="checkbox"></label>
       </div>
       <p id="th-result" class="small"></p>
+      <button id="btn-export-th" class="wide" title="Write the thermal network file (.thermal.json) of this layout with the gap medium and base plate above (blocked while there are errors)">Export thermal network&hellip;</button>
+      <p class="mono small">SHA-256 of the thermal network file:<br><span id="th-sha">-</span></p>
       <p class="hint">Steady state of the one-node-per-cell network of plugins/m50t_pack (thermal_model.py) with the M50T
         parameters of data/m50t_thermal.json. For comparing layouts only: the effect of spacing rests on stated
         assumptions that no public M50T pack measurement checks. It does not change the saved file.</p>

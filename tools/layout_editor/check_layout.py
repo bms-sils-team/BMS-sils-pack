@@ -123,7 +123,8 @@ def validate(layout: Any) -> Result:
         err.append(Issue("E_PLUGIN", "plugin must be an object (the body the pack plugin reads)."))
     for key in layout:
         if key not in TOP_KEYS:
-            warn.append(Issue("W_TOPLEVEL_KEY", f'Unknown top-level field "{key}"; check it against contracts/layout/1.'))
+            err.append(Issue("E_TOPLEVEL_KEY", f'Unknown top-level field "{key}": the layout/1 schema refuses it; '
+                                               "what the plugin needs goes into plugin."))
 
     cell_ids: set[str] = set()
     good_cells: list[dict] = []
@@ -138,6 +139,9 @@ def validate(layout: Any) -> Result:
                 err.append(Issue("E_CELL_FIELD", f"{where} is not an object.", where))
                 continue
             ok = True
+            for key in c:
+                if key not in CELL_KEYS:
+                    err.append(Issue("E_CELL_KEY", f'{where}: unknown field "{key}"; the layout/1 schema refuses it.', where))
             k, j, cid = c.get("k"), c.get("j"), c.get("id")
             if not (is_int(k) and is_int(j)):
                 err.append(Issue("E_CELL_FIELD", f"{where}: k and j must be integers.", where))
@@ -183,6 +187,15 @@ def validate(layout: Any) -> Result:
             if not is_obj(s):
                 err.append(Issue("E_SENSOR_FIELD", f"{where} is not an object.", where))
                 continue
+            for key in s:
+                if key not in SENSOR_KEYS:
+                    err.append(Issue("E_SENSOR_KEY", f'{where}: unknown field "{key}"; the layout/1 schema refuses it.',
+                                     where))
+            if is_obj(s.get("at")):
+                for key in s["at"]:
+                    if key not in POS_KEYS:
+                        err.append(Issue("E_SENSOR_KEY", f'{where}: unknown field "{key}" in the position; the layout/1 '
+                                                         "schema refuses it.", where))
             sid = s.get("id")
             if not isinstance(sid, str) or sid == "":
                 err.append(Issue("E_SENSOR_FIELD", f"{where}: id must be a non-empty string.", where))
@@ -229,6 +242,33 @@ def validate(layout: Any) -> Result:
                 elif gap < sp - GAP_TOL:
                     warn.append(Issue("W_GAP", f'Gap between "{p["id"]}" and "{q["id"]}" is {r2(gap)} mm, below spacing_mm {sp} mm.', ref))
     return res
+
+
+def drop_unknown_fields(layout: Any) -> list[str]:
+    """Removes every field the layout/1 schema does not name (top level, cell, sensor, sensor position); fields inside
+    plugin stay. Same as dropUnknownFields of layout_core.js. Returns the dropped fields; changes the layout in place."""
+    dropped: list[str] = []
+    if not is_obj(layout):
+        return dropped
+
+    def strip(obj: dict, keys: list[str], where: str) -> None:
+        for key in list(obj):
+            if key not in keys:
+                dropped.append(where + key)
+                del obj[key]
+
+    strip(layout, TOP_KEYS, "")
+    if isinstance(layout.get("cells"), list):
+        for i, c in enumerate(layout["cells"]):
+            if is_obj(c):
+                strip(c, CELL_KEYS, f"cells[{i}].")
+    if isinstance(layout.get("sensors"), list):
+        for i, s in enumerate(layout["sensors"]):
+            if is_obj(s):
+                strip(s, SENSOR_KEYS, f"sensors[{i}].")
+                if is_obj(s.get("at")):
+                    strip(s["at"], POS_KEYS, f"sensors[{i}].at.")
+    return dropped
 
 
 # --------------------------------------------------------------------------------------------------------------------
