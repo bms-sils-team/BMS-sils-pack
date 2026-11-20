@@ -1,14 +1,15 @@
 # plugins/m50t_pack/thermal_ref/
 
-Python reference of the M50T pack thermal model, ahead of the plugin's MATLAB package (step S4) and its thermal side
-(step S10). Design, sources and limits: [`docs/thermal_model.md`](../../../docs/thermal_model.md).
+Python reference of the M50T pack thermal model and of the thermal network file it writes for the platform's heat
+model. Design, sources and limits: [`docs/thermal_model.md`](../../../docs/thermal_model.md).
 
 ## 한국어 요약
 
 - `make_thermal_params.py`: M50T 공개 자료(출처·라이선스 포함)로 `../data/m50t_thermal.json`을 만듭니다.
-- `thermal_model.py`: 셀당 열 노드 하나의 회로망(정상 상태, 과도 응답). Simscape 구현의 기준입니다.
+- `thermal_model.py`: 셀당 열 노드 하나의 회로망(정상 상태, 과도 응답)과 열 회로망 파일(`<이름>.thermal.json`)의
+  내용. 플랫폼 Simscape 열 모델이 쓸 숫자의 출처이자 시험의 기준입니다.
 - `identify_thermal.py`: Imperial M50T 측정 CSV로 열용량 C와 주변 열저항 R_amb를 식별하고, 검증용 기록으로
-  합격 여부를 판단합니다. `--write`를 붙이면 파라미터 파일과 편집기 상수가 함께 갱신됩니다.
+  제안된 오차 한계 안에 드는지 확인합니다. `--write`를 붙이면 파라미터 파일과 편집기 상수가 함께 갱신됩니다.
 - 필요한 것: Python 3.12, numpy, scipy(플랫폼 `requirements.txt`에 있음). 측정 데이터는 저장소에 넣지 않습니다.
 
 ## Commands (from the pack clone root, PowerShell)

@@ -1,11 +1,11 @@
-# Thermal model of the M50T pack (draft for step S10)
+# Thermal model of the M50T pack (draft)
 
 The thermal side of the pack plugin `m50t_pack`: one lumped node per LG INR21700-M50T cell, conduction between
 neighbouring cells through the gap medium, cooling to the surroundings, and an optional base cooling plate. Every cell
 number comes from a public source about the **M50T itself** (not the M50), with its licence, in
-`plugins/m50t_pack/data/m50t_thermal.json`. Today the model is a Python reference (`plugins/m50t_pack/thermal_ref/`)
-and a preview in the layout editor. The Simscape side comes with the plugin (S4/S10), after decisions ARCH-15 and
-ARCH-16.
+`plugins/m50t_pack/data/m50t_thermal.json`. Today the model is a Python reference (`plugins/m50t_pack/thermal_ref/`),
+a preview in the layout editor and the thermal network file (`layouts/<name>.thermal.json`) whose numbers the
+platform's Simscape heat model is to take (section "Thermal network file").
 
 ## 한국어 요약
 
@@ -19,13 +19,17 @@ ARCH-16.
   비워 두었습니다(가역 발열 미포함).
 - **지금 값은 사전값(prior):** C = 67.1 J/K, R_amb = 6.07 K/W는 위 자료에서 계산한 시작값입니다. 실제 값은
   `identify_thermal.py`를 Imperial M50T 측정 CSV에 돌려서 정합니다. 학습용과 검증용(hold-out) 기록을 **결과를 보기
-  전에** 정하고(아래 표), 검증용 기록에서 표면 온도 RMSE ≤ 1 K, 최대 오차 ≤ 2 K를 만족할 때만 식별값이 쓰입니다.
+  전에** 정하고(아래 표), 검증용 기록에서 표면 온도 RMSE ≤ 1 K, 최대 오차 ≤ 2 K 안에 들 때만 식별값이 쓰입니다.
 - **실행:** `py -3.12 -P plugins/m50t_pack/thermal_ref/identify_thermal.py --fit <학습 CSV> --holdout <검증 CSV> --write`.
   `--write`는 `m50t_thermal.json`과 편집기 상수(`layout_core.js`의 THERMAL)를 함께 갱신합니다. 시험:
   `py -3.12 -P -m unittest discover -s tests/thermal -v`.
 - **한계:** 셀 간격의 영향(간극 전도, 가려진 옆면)은 명시한 가정이며, 이를 검증할 공개 M50T 팩 측정은 없습니다. 비교용
-  추정이지 검증된 예측이 아닙니다. 셀 내부(코어) 온도는 표면 온도에 Q·R_core(0.96 K/W)를 더한 준정상 추정이고, MATLAB/Simscape 코드는 S4 템플릿 플러그인이
-  나온 뒤 작성합니다. 플랫폼 결합은 단방향(전기 → 열)입니다.
+  추정이지 검증된 예측이 아닙니다. 셀 내부(코어) 온도는 표면 온도에 Q·R_core(0.96 K/W)를 더한 준정상 추정입니다.
+  플랫폼 결합은 단방향(전기 → 열)입니다.
+- **플랫폼과의 연결(2026-11-20 변경):** 플랫폼에는 2026-11-16부터 자체 Simscape 열 모델이 있습니다. 그래서 플러그인 안에
+  열 회로를 Simscape로 만드는 S10 계획은 지금 하지 않고, 이 모델이 계산한 숫자를 열 회로망 파일
+  (`layouts/<이름>.thermal.json`)로 내보내 플랫폼 모델이 쓰게 합니다. 셀 쌍마다 저항을 넣는 Simscape 부품과 그
+  MATLAB 시험은 별도 PR로 올립니다.
 
 ## Model
 
@@ -148,31 +152,55 @@ an ambient temperature, the gap medium's conductivity and an optional base plate
 temperature. It reads `THERMAL` in `tools/layout_editor/layout_core.js`, whose numbers the tests compare with the
 parameter file. Layout files do not store any thermal result; the preview changes no saved byte.
 
+## Thermal network file: the numbers the platform takes
+
+Since 2026-11-16 the platform has a Simscape heat model of its own (after the locked tag `s1-contracts-2026-11-11`):
+every cell is one thermal mass heated by its own electrical losses, with a resistance to an ambient node and
+resistances to neighbouring cells; temperature does not act back on the electrical model. Today it derives its numbers
+from a scenario's `topology` and `cell_spacing_mm`, which cannot express a free placement, a resistance per pair, a
+path between groups that are not neighbours (the staggered fixture has six between groups 1-3 and 2-4) or a base
+plate. So the numbers come from this repository's model, and the platform's model runs with them:
+
+- `layouts/<name>.thermal.json` (schema `bms-sils/thermal-network/draft`, `tools/layout_editor/thermal_network.schema.json`)
+  holds, for one layout, `C`, `1/G_amb,i` of every cell, one `[k1, j1, k2, j2, 1/G_ij]` per joined pair, `1/G_base`
+  or `null`, the sensors, and the steady state for 1 W per cell at 25 °C (ambient and plate) as `reference`. It names
+  the layout file and `m50t_thermal.json` by SHA-256 and the options used. Nothing of a run is in it.
+- `thermal_model.network_document()` builds it, `network_document_bytes()` gives its canonical bytes;
+  `tools/layout_editor/export_thermal_network.py` writes it from the command line and the editor's "Export thermal
+  network..." writes the same bytes (`tools/layout_editor/README.md`).
+- The Simscape component that joins the cells of the platform's group blocks with the file's paths, and its MATLAB
+  check against `reference`, follow in a separate pull request; the platform's harness stays the platform's work.
+
+The format is a draft until the platform holds it as a contract, and the platform does not read the file yet.
+
+The two models differ a lot for the same layout, and neither was compared with a measured pack: 3S4P grid, 2 mm gap,
+1 W per cell, 25 °C gives 34.1 to 38.7 °C here and 41.0 to 60.2 °C with the platform's own exposure model (same
+h = 30 W/(m² K)). With the file, the closed loop and the editor's preview show the same numbers.
+
 ## Plan for the Simscape plugin (S4, S10)
 
-Nothing here is MATLAB code yet: the template plugin of step S2b and the contracts at the locked tag come first.
+Changed on 2026-11-20: the platform's heat model (above) takes the numbers of the thermal network file, so the
+thermal subsystem inside the plugin that this section planned for S10 (one `Thermal Mass` per cell, ambient and
+pair resistors, a plate resistor, the heat from a `Controlled Heat Flow Rate Source`) is **not written now**. This
+repository's Python model stays the source of the numbers and the reference that tests compare against.
 
 1. S4 (`m50t_pack` 0.1.0): layout and spacing options only, `capabilities.thermal` false, thermally inert.
-2. S10, after decisions ARCH-15 and ARCH-16: inside the plugin's subsystem, one Simscape `Thermal Mass` per cell (`C`),
-   `Convective Heat Transfer` or `Thermal Resistor` to an ambient `Temperature Source` (`G_amb,i`), a `Conductive Heat
-   Transfer` per joined pair (`G_ij`), and an optional plate resistor (`1/G_base`). The cell heat comes from the
-   electrical side's losses through a `Controlled Heat Flow Rate Source`; temperature does not feed back into the
-   electrical side (one-way coupling).
-3. `build.m` computes `G_amb,i` and `G_ij` from the layout file with the same formulas as `thermal_model.py`; a
-   plugin test compares the Simscape steady state with `thermal_model.steady_state` on the fixture layouts.
-4. Optional ports: `Out3 temp_cell_c` (1×Ns·Np, index `(k-1)*Np + j`) and `In2 t_ambient_c`, as the plant port allows.
-   `parameter_files` in `manifest.json` lists `data/m50t_thermal.json` with its SHA-256 and provenance; the sources
-   above go into `THIRD_PARTY.md` (done) and the release notes.
-5. `thermal_validity` in the manifest states what was checked: single-cell surface temperature against the hold-out
-   records, and nothing about spacing until a pack measurement exists.
+2. The thermal network file (above) carries the layout's thermal numbers to the platform.
+3. `parameter_files` in `manifest.json` lists `data/m50t_thermal.json` with its SHA-256 and provenance when the plugin
+   exists; the sources above are in `THIRD_PARTY.md` and go into the release notes.
+4. What was checked stays stated: single-cell surface temperature against the hold-out records once identified, and
+   nothing about spacing until a pack measurement exists.
 
 ## Files
 
 ```
 plugins/m50t_pack/data/m50t_thermal.json            parameters with sources (generated)
 plugins/m50t_pack/thermal_ref/make_thermal_params.py writes the parameter file
-plugins/m50t_pack/thermal_ref/thermal_model.py      network, steady state, transient (reference for Simscape)
+plugins/m50t_pack/thermal_ref/thermal_model.py      network, steady state, transient, thermal network file
 plugins/m50t_pack/thermal_ref/identify_thermal.py   identification of C and R_amb from Imperial M50T records
-tools/layout_editor/layout_core.js                  THERMAL, thermalNetwork(), thermalSteady() (editor preview)
-tests/thermal/test_thermal.py                       tests of all of the above
+tools/layout_editor/layout_core.js                  THERMAL, thermalNetwork(), thermalSteady(), thermalNetworkDocument()
+tools/layout_editor/export_thermal_network.py       writes <name>.thermal.json from a layout
+tools/layout_editor/thermal_network.schema.json     schema bms-sils/thermal-network/draft
+tests/thermal/test_thermal.py                       tests of the model, the parameter file and the preview
+tests/layout_editor/test_thermal_network.py         tests of the thermal network file and the command
 ```

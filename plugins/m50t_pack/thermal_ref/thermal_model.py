@@ -26,6 +26,7 @@ Standard library and numpy only.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 from dataclasses import dataclass
@@ -67,11 +68,17 @@ def active_block(params: dict) -> str:
     return "identified" if ident and ident.get("acceptance_met") is True else "priors"
 
 
+def params_bytes(params: dict) -> bytes:
+    """The bytes make_thermal_params.write() gives the parameter file (the tests check that the file has them)."""
+    return (json.dumps(params, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
 def editor_constants(params: dict) -> dict:
     """The THERMAL object of tools/layout_editor/layout_core.js, from the parameter file (same rule as "auto")."""
     src = active_block(params)
     block = params[src]
     return {"source": src,
+            "paramsSha256": hashlib.sha256(params_bytes(params)).hexdigest(),
             "heatCapacityJK": block["heat_capacity_j_k"]["value"],
             "rAmbientKW": block["r_ambient_k_w"]["value"],
             "lengthM": params["geometry"]["height_m"]["value"],
@@ -202,6 +209,95 @@ def steady_state(net: Network, q_w: Sequence[float], t_amb_c: float, t_plate_c: 
     plate = t_amb_c if t_plate_c is None else t_plate_c
     rhs = q + net.g_amb * t_amb_c + net.cell.g_base_w_k * plate
     return np.linalg.solve(net.conductance_matrix(), rhs)
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# thermal network file (layouts/<name>.thermal.json, schema bms-sils/thermal-network/draft)
+
+NETWORK_SCHEMA = "bms-sils/thermal-network/draft"
+NETWORK_ASSUMPTIONS = (
+    "Estimate for comparing layouts: one lumped node per cell; neighbours within one diameter hide part of a cell's "
+    "side from the air and conduct heat through the gap medium (two-cylinder shape factor); both effects of spacing "
+    "are assumptions that no measured pack has checked."
+)
+
+
+def round9(x: float) -> float:
+    """Nine significant digits, as JavaScript Number(x.toPrecision(9)); + 0.0 turns -0.0 into 0.0."""
+    return float(f"{x:.9g}") + 0.0
+
+
+def network_document(layout: dict, cell: CellThermal, *, layout_file: str, layout_sha256: str, params_sha256: str,
+                     active: str, params_file: str = PARAMS_FILE.name) -> dict:
+    """The thermal network file of a complete layout (every (k, j) of 1..ns x 1..np exactly once).
+
+    Holds the numbers of network_from_layout and the steady state for 1 W in every cell at 25 degC (ambient and
+    plate); nothing of a run. Raises ValueError when the network refuses the layout (touching or overlapping cans).
+    """
+    if active not in ("priors", "identified"):
+        raise ValueError("active must be 'priors' or 'identified'")
+    ns, np_ = int(layout["ns"]), int(layout["np"])
+    net = network_from_layout(layout, cell)
+    keys = [(int(c["k"]), int(c["j"])) for c in sorted(layout["cells"], key=lambda c: (c["k"], c["j"]))]
+    if keys != [(k, j) for k in range(1, ns + 1) for j in range(1, np_ + 1)]:
+        raise ValueError("the layout must place every (k, j) of 1..ns x 1..np exactly once")
+    body = layout.get("plugin") if isinstance(layout.get("plugin"), dict) else {}
+    d_mm = body.get("cell_diameter_mm")
+    d_used_mm = d_mm if isinstance(d_mm, (int, float)) and not isinstance(d_mm, bool) and d_mm > 0 else cell.diameter_m * 1000
+
+    def rows(values) -> list[list[float]]:
+        v = [round9(float(x)) for x in values]
+        return [v[(k - 1) * np_:k * np_] for k in range(1, ns + 1)]
+
+    paths = sorted([*keys[a], *keys[b], round9(1.0 / g)] for a, b, g in net.g_pairs)
+    ref = steady_state(net, np.ones(len(keys)), 25.0, 25.0)
+    by_id = {c["id"]: [int(c["k"]), int(c["j"])] for c in layout["cells"]}
+
+    def js_id(s: dict) -> str:
+        v = s.get("id")
+        return v if isinstance(v, str) else json.dumps(v)
+
+    sensors = [{"id": s["id"], "kind": s["kind"], "cell": by_id.get(s["at"]) if isinstance(s.get("at"), str) else None}
+               for s in sorted(layout.get("sensors") or [], key=js_id)]
+    return {
+        "schema": NETWORK_SCHEMA,
+        "ns": ns,
+        "np": np_,
+        "layout": {"file": layout_file, "sha256": layout_sha256},
+        "parameters": {"file": params_file, "sha256": params_sha256, "active": active},
+        "options": {"cell_diameter_mm": round9(float(d_used_mm)), "cell_height_mm": round9(cell.length_m * 1000),
+                    "gap_medium_k_w_per_m_k": round9(cell.gap_k_w_mk), "base_plate": cell.g_base_w_k > 0},
+        "thermal_mass_j_per_k": round9(cell.heat_capacity_j_k),
+        "r_ambient_k_per_w": rows(1.0 / net.g_amb),
+        "paths": paths,
+        "r_plate_k_per_w": round9(1.0 / cell.g_base_w_k) if cell.g_base_w_k > 0 else None,
+        "sensors": sensors,
+        "reference": {"heat_w_per_cell": 1, "ambient_c": 25, "plate_c": 25, "temp_cell_c": rows(ref)},
+        "assumptions": NETWORK_ASSUMPTIONS,
+    }
+
+
+def _js_number_tree(v):
+    """Numbers as JSON.stringify prints them: an integral float without '.0'. Refuses magnitudes where Python's repr
+    and JavaScript's number printing differ (exponent form below 1e-4 or from 1e16 up)."""
+    if isinstance(v, bool) or v is None or isinstance(v, str):
+        return v
+    if isinstance(v, float):
+        if not math.isfinite(v):
+            raise ValueError("a thermal network file holds finite numbers only")
+        if v != 0 and not (1e-4 <= abs(v) < 1e16):
+            raise ValueError(f"{v!r} would print differently in Python and JavaScript")
+        return int(v) if v.is_integer() else v
+    if isinstance(v, list):
+        return [_js_number_tree(x) for x in v]
+    if isinstance(v, dict):
+        return {k: _js_number_tree(x) for k, x in v.items()}
+    return v
+
+
+def network_document_bytes(doc: dict) -> bytes:
+    """Canonical bytes: UTF-8 without BOM, LF, two-space indent, one final newline (as JSON.stringify(doc, null, 2))."""
+    return (json.dumps(_js_number_tree(doc), indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
 
 def simulate(net: Network, t_s: Sequence[float], q_w: np.ndarray, t_amb_c: float, t0_c: Sequence[float] | float,

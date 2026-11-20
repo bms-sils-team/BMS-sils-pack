@@ -257,7 +257,8 @@
     if (!isObj(layout.plugin)) issue(errors, 'E_PLUGIN', 'plugin must be an object (the body the pack plugin reads).');
     Object.keys(layout).forEach(function (key) {
       if (TOP_KEYS.indexOf(key) < 0) {
-        issue(warnings, 'W_TOPLEVEL_KEY', 'Unknown top-level field "' + key + '"; check it against contracts/layout/1.');
+        issue(errors, 'E_TOPLEVEL_KEY', 'Unknown top-level field "' + key + '": the layout/1 schema refuses it; ' +
+          'what the plugin needs goes into plugin.');
       }
     });
 
@@ -271,6 +272,11 @@
         var where = 'cells[' + idx + ']';
         if (!isObj(c)) { issue(errors, 'E_CELL_FIELD', where + ' is not an object.', where); return; }
         var ok = true;
+        Object.keys(c).forEach(function (key) {
+          if (CELL_KEYS.indexOf(key) < 0) {
+            issue(errors, 'E_CELL_KEY', where + ': unknown field "' + key + '"; the layout/1 schema refuses it.', where);
+          }
+        });
         if (!isInt(c.k) || !isInt(c.j)) { issue(errors, 'E_CELL_FIELD', where + ': k and j must be integers.', where); ok = false; }
         if (typeof c.id !== 'string' || c.id === '') { issue(errors, 'E_CELL_FIELD', where + ': id must be a non-empty string.', where); ok = false; }
         if (!isNum(c.x_mm) || !isNum(c.y_mm)) { issue(errors, 'E_CELL_FIELD', where + ': x_mm and y_mm must be numbers.', where); ok = false; }
@@ -307,6 +313,19 @@
       layout.sensors.forEach(function (s, idx) {
         var where = 'sensors[' + idx + ']';
         if (!isObj(s)) { issue(errors, 'E_SENSOR_FIELD', where + ' is not an object.', where); return; }
+        Object.keys(s).forEach(function (key) {
+          if (SENSOR_KEYS.indexOf(key) < 0) {
+            issue(errors, 'E_SENSOR_KEY', where + ': unknown field "' + key + '"; the layout/1 schema refuses it.', where);
+          }
+        });
+        if (isObj(s.at)) {
+          Object.keys(s.at).forEach(function (key) {
+            if (POS_KEYS.indexOf(key) < 0) {
+              issue(errors, 'E_SENSOR_KEY', where + ': unknown field "' + key + '" in the position; the layout/1 ' +
+                'schema refuses it.', where);
+            }
+          });
+        }
         if (typeof s.id !== 'string' || s.id === '') {
           issue(errors, 'E_SENSOR_FIELD', where + ': id must be a non-empty string.', where);
         } else {
@@ -358,6 +377,36 @@
       }
     }
     return { errors: errors, warnings: warnings };
+  }
+
+  /**
+   * Removes every field the layout/1 schema does not name: at the top level, in a cell, in a sensor and in a sensor
+   * position. Fields inside `plugin` stay. Returns the dropped fields as strings ("cells[2].note"); the layout is
+   * changed in place.
+   */
+  function dropUnknownFields(layout) {
+    var dropped = [];
+    if (!isObj(layout)) return dropped;
+    function strip(obj, keys, where) {
+      Object.keys(obj).forEach(function (key) {
+        if (keys.indexOf(key) < 0) {
+          dropped.push(where + key);
+          delete obj[key];
+        }
+      });
+    }
+    strip(layout, TOP_KEYS, '');
+    if (Array.isArray(layout.cells)) {
+      layout.cells.forEach(function (c, i) { if (isObj(c)) strip(c, CELL_KEYS, 'cells[' + i + '].'); });
+    }
+    if (Array.isArray(layout.sensors)) {
+      layout.sensors.forEach(function (s, i) {
+        if (!isObj(s)) return;
+        strip(s, SENSOR_KEYS, 'sensors[' + i + '].');
+        if (isObj(s.at)) strip(s.at, POS_KEYS, 'sensors[' + i + '].at.');
+      });
+    }
+    return dropped;
   }
 
   /**
@@ -544,6 +593,7 @@
 
   var THERMAL = {
     source: 'priors',              // 'identified' only after identify_thermal.py --write met the hold-out acceptance
+    paramsSha256: '2745c11cbec03b4c7074147eff38b7e1dc9d34a89dfd0fa85a4b98c873e8cdad', // of m50t_thermal.json
     heatCapacityJK: 67.1472,       // C = m c_p, J/K
     rAmbientKW: 6.07072,           // single free cell to ambient, K/W
     lengthM: 0.0708,               // cell height, m
@@ -644,6 +694,100 @@
     return t;
   }
 
+  // ---------------------------------------------------------------------------------------------------------------
+  // thermal network file (<name>.thermal.json, schema bms-sils/thermal-network/draft): the same bytes as
+  // network_document() and network_document_bytes() of thermal_model.py and tools/layout_editor/export_thermal_network.py
+
+  var NETWORK_SCHEMA = 'bms-sils/thermal-network/draft';
+  var NETWORK_PARAMS_FILE = 'm50t_thermal.json';
+  var NETWORK_ASSUMPTIONS = 'Estimate for comparing layouts: one lumped node per cell; neighbours within one ' +
+    'diameter hide part of a cell\'s side from the air and conduct heat through the gap medium (two-cylinder shape ' +
+    'factor); both effects of spacing are assumptions that no measured pack has checked.';
+
+  /** Nine significant digits, as Python float(f"{x:.9g}") + 0.0 (never -0). */
+  function round9(x) {
+    return Number(x.toPrecision(9)) + 0;
+  }
+
+  /** <name>.layout.json -> <name>.thermal.json */
+  function networkFileName(layoutName) {
+    if (/\.layout\.json$/.test(layoutName)) return layoutName.replace(/\.layout\.json$/, '.thermal.json');
+    return layoutName.replace(/\.json$/, '') + '.thermal.json';
+  }
+
+  /**
+   * The thermal network file of a layout without errors.
+   * opts: {kGap, basePlate, layoutFile (name without folder), layoutSha256 (of the layout file's bytes)}.
+   * Returns {doc} or {error}.
+   */
+  function thermalNetworkDocument(layout, opts) {
+    var o = opts || {};
+    var v = validate(layout);
+    if (v.errors.length) return { error: 'The layout has ' + v.errors.length + ' error(s).' };
+    var kGap = isNum(o.kGap) ? o.kGap : THERMAL.gapKWmK;
+    if (!(kGap > 0)) return { error: 'The gap medium k must be positive.' };
+    var net = thermalNetwork(layout, { kGap: kGap, basePlate: !!o.basePlate });
+    if (net.error) return { error: 'The thermal network refuses the layout: ' + net.error };
+    var ns = layout.ns;
+    var np = layout.np;
+    var cells = layout.cells.slice().sort(cmpCells);
+    function rows(values) {
+      var out = [];
+      for (var k = 0; k < ns; k++) out.push(values.slice(k * np, (k + 1) * np).map(round9));
+      return out;
+    }
+    var paths = net.pairs.map(function (p) {
+      var a = cells[p[0]];
+      var b = cells[p[1]];
+      return [a.k, a.j, b.k, b.j, round9(1 / p[2])];
+    }).sort(function (x, y) {
+      for (var i = 0; i < 4; i++) if (x[i] !== y[i]) return x[i] - y[i];
+      return 0;
+    });
+    var ref = thermalSteady(net, net.ids.map(function () { return 1; }), 25, 25);
+    var byId = {};
+    cells.forEach(function (c) { byId[c.id] = [c.k, c.j]; });
+    var sensors = layout.sensors.slice().sort(cmpIds).map(function (s) {
+      return { id: s.id, kind: s.kind, cell: typeof s.at === 'string' && byId[s.at] ? byId[s.at] : null };
+    });
+    var body = getBody(layout);
+    var doc = {
+      schema: NETWORK_SCHEMA,
+      ns: ns,
+      np: np,
+      layout: { file: o.layoutFile, sha256: o.layoutSha256 },
+      parameters: { file: NETWORK_PARAMS_FILE, sha256: THERMAL.paramsSha256, active: THERMAL.source },
+      options: {
+        cell_diameter_mm: round9(body.diameter !== null ? body.diameter : THERMAL.diameterM * 1000),
+        cell_height_mm: round9(THERMAL.lengthM * 1000),
+        gap_medium_k_w_per_m_k: round9(kGap),
+        base_plate: net.gBase > 0
+      },
+      thermal_mass_j_per_k: round9(THERMAL.heatCapacityJK),
+      r_ambient_k_per_w: rows(net.gAmb.map(function (g) { return 1 / g; })),
+      paths: paths,
+      r_plate_k_per_w: net.gBase > 0 ? round9(1 / net.gBase) : null,
+      sensors: sensors,
+      reference: { heat_w_per_cell: 1, ambient_c: 25, plate_c: 25, temp_cell_c: rows(ref) },
+      assumptions: NETWORK_ASSUMPTIONS
+    };
+    return { doc: doc };
+  }
+
+  /** Canonical text of a thermal network file (JSON.stringify with two-space indent, LF, one final newline). */
+  function thermalNetworkText(doc) {
+    var bad = null;
+    var text = JSON.stringify(doc, function (key, value) {
+      // Python prints these magnitudes in exponent form differently; the file never holds them
+      if (typeof value === 'number' && (!isFinite(value) || (value !== 0 && (Math.abs(value) < 1e-4 || Math.abs(value) >= 1e16)))) {
+        bad = value;
+      }
+      return value;
+    }, 2) + '\n';
+    if (bad !== null) throw new Error(bad + ' would print differently in Python and JavaScript');
+    return text;
+  }
+
   var api = {
     SCHEMA: SCHEMA,
     UNITS: UNITS,
@@ -661,6 +805,7 @@
     fitHousing: fitHousing,
     unplaced: unplaced,
     validate: validate,
+    dropUnknownFields: dropUnknownFields,
     geometryFlags: geometryFlags,
     canonicalObject: canonicalObject,
     serialize: serialize,
@@ -668,7 +813,11 @@
     sha256Hex: sha256Hex,
     THERMAL: THERMAL,
     thermalNetwork: thermalNetwork,
-    thermalSteady: thermalSteady
+    thermalSteady: thermalSteady,
+    round9: round9,
+    networkFileName: networkFileName,
+    thermalNetworkDocument: thermalNetworkDocument,
+    thermalNetworkText: thermalNetworkText
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

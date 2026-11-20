@@ -10,8 +10,11 @@ What they cover:
 - the browser code (layout_core.js) and the Python checker give the same canonical bytes and the same codes. These
   cross-checks need Node.js; without it they are skipped (Node is not part of the team PC set-up).
 
-The platform's layout validator (contracts/layout/1 at the tag of platform.lock) is authoritative. When it exists,
-a test against it is added here (layouts/README.md, "Tests").
+- every layout the checker accepts is accepted by the platform's layout/1 schema (contracts/layout/1/layout.schema.json
+  of the platform clone at the tag of platform.lock, found at ../bms_sils or $BMS_PLATFORM_CLONE; skipped with a
+  message without the clone or without the Python package jsonschema), and the three kinds of extra field are refused.
+
+The platform's layout/1 contract at the tag of platform.lock is authoritative.
 """
 
 from __future__ import annotations
@@ -82,7 +85,12 @@ def _cases() -> list[tuple[str, object, set[str], set[str]]]:
         ("sensor outside housing", lambda L: L["sensors"][1].__setitem__("at", {"x_mm": -5, "y_mm": 3}), set(), {"W_SENSOR_OUTSIDE"}),
         ("no plugin body", lambda L: L.pop("plugin"), {"E_PLUGIN"}, {"W_BODY"}),
         ("empty plugin body", lambda L: L.__setitem__("plugin", {}), set(), {"W_BODY"}),
-        ("unknown top-level key", lambda L: L.__setitem__("created", "x"), set(), {"W_TOPLEVEL_KEY"}),
+        # the platform schema (contracts/layout/1) refuses every field it does not name, outside plugin
+        ("unknown top-level key", lambda L: L.__setitem__("created", "x"), {"E_TOPLEVEL_KEY"}, set()),
+        ("unknown cell key", lambda L: cell(L, 2, 3).__setitem__("note", "x"), {"E_CELL_KEY"}, set()),
+        ("unknown sensor key", lambda L: L["sensors"][0].__setitem__("offset_mm", 1), {"E_SENSOR_KEY"}, set()),
+        ("unknown position key", lambda L: L["sensors"][1]["at"].__setitem__("z_mm", 3), {"E_SENSOR_KEY"}, set()),
+        ("unknown plugin key is free", lambda L: L["plugin"].__setitem__("busbar", {"w_mm": 8}), set(), set()),
         ("overlap", lambda L: cell(L, 1, 2).__setitem__("x_mm", cell(L, 1, 1)["x_mm"] + 10), {"E_OVERLAP"}, set()),
         ("outside housing", lambda L: cell(L, 1, 1).__setitem__("x_mm", 5), {"E_OUTSIDE"}, set()),
         ("gap below spacing", lambda L: cell(L, 1, 2).__setitem__("x_mm", cell(L, 1, 1)["x_mm"] + 22.0), set(), {"W_GAP"}),
@@ -197,6 +205,83 @@ class CliTests(unittest.TestCase):
 
     def test_missing_file_exits_2(self):
         self.assertEqual(self.run_cli("no_such.layout.json").returncode, 2)
+
+
+class DropUnknownFieldsTests(unittest.TestCase):
+    def test_drop_unknown_fields(self):
+        L = load()
+        L["created"] = "x"
+        cell(L, 1, 1)["note"] = "x"
+        L["sensors"][0]["offset_mm"] = 1
+        L["sensors"][1]["at"]["z_mm"] = 3
+        L["plugin"]["busbar"] = 1
+        self.assertEqual(sorted(cl.drop_unknown_fields(L)),
+                         sorted(["created", "cells[0].note", "sensors[0].offset_mm", "sensors[1].at.z_mm"]))
+        want = load()
+        want["plugin"]["busbar"] = 1
+        self.assertEqual(L, want)
+        self.assertEqual(cl.validate(L).errors, [])
+
+
+def _platform_schema_path() -> Path:
+    import os
+    clone = Path(os.environ.get("BMS_PLATFORM_CLONE", ROOT.parent / "bms_sils"))
+    return clone / "contracts" / "layout" / "1" / "layout.schema.json"
+
+
+PLATFORM_SCHEMA = _platform_schema_path()
+try:
+    import jsonschema
+except ImportError:  # pragma: no cover - depends on the PC
+    jsonschema = None
+
+
+@unittest.skipUnless(PLATFORM_SCHEMA.is_file(),
+                     f"platform clone not found ({PLATFORM_SCHEMA}): layout/1 schema checks skipped; "
+                     "set BMS_PLATFORM_CLONE to the clone at the tag of platform.lock")
+@unittest.skipUnless(jsonschema, "Python package jsonschema not installed: layout/1 schema checks skipped")
+class PlatformSchemaTests(unittest.TestCase):
+    """Every layout this checker accepts, the platform's layout/1 schema (at the locked tag) accepts as well."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.v = jsonschema.Draft202012Validator(json.loads(PLATFORM_SCHEMA.read_text(encoding="utf-8")))
+
+    def schema_errors(self, layout) -> list[str]:
+        return [e.message for e in self.v.iter_errors(layout)]
+
+    def test_fixtures_validate(self):
+        for path in FIXTURES:
+            with self.subTest(path.name):
+                self.assertEqual(self.schema_errors(json.loads(path.read_bytes())), [])
+
+    def test_written_layouts_validate(self):
+        for path in FIXTURES:
+            with self.subTest(path.name):
+                self.assertEqual(self.schema_errors(json.loads(cl.serialize(json.loads(path.read_bytes())))), [])
+        L = load()
+        cell(L, 1, 1)["rotation_deg"] = 90
+        L["plugin"]["busbar"] = {"w_mm": 8}
+        self.assertEqual(self.schema_errors(json.loads(cl.serialize(L))), [])
+
+    def test_schema_refusal_is_a_checker_error(self):
+        for name, change, _, _ in CASES:
+            with self.subTest(name):
+                L = load()
+                change(L)
+                if self.schema_errors(L):
+                    self.assertTrue(cl.validate(L).errors, "the platform schema refuses it; the checker must too")
+
+    def test_the_three_kinds_of_extra_field_are_refused(self):
+        for where, change in (("top level", lambda L: L.__setitem__("created", "x")),
+                              ("cell", lambda L: cell(L, 1, 1).__setitem__("note", "x")),
+                              ("sensor", lambda L: L["sensors"][0].__setitem__("offset_mm", 1)),
+                              ("position", lambda L: L["sensors"][1]["at"].__setitem__("z_mm", 3))):
+            with self.subTest(where):
+                L = load()
+                change(L)
+                self.assertTrue(self.schema_errors(L))
+                self.assertTrue(cl.validate(L).errors)
 
 
 @unittest.skipUnless(NODE, "Node.js not installed: JavaScript cross-checks skipped")

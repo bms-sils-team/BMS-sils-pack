@@ -13,6 +13,8 @@
   var SVGNS = 'http://www.w3.org/2000/svg';
   var VIEW_PAD = 16;          // mm of free space around the housing in "Zoom to fit"
   var UNDO_LIMIT = 200;
+  // Embed mode: the app shows the editor in a frame and takes the result as messages (README, "Embed mode").
+  var EMBED = /(?:^|[?&])embed=1(?:&|$)/.test(window.location.search) && window.parent !== window;
 
   var $ = function (id) { return document.getElementById(id); };
   var svg = $('canvas');
@@ -436,6 +438,7 @@
       ' sensor(s)  |  ' + res.errors.length + ' error(s), ' + res.warnings.length + ' warning(s)  |  ' +
       text.length + ' characters' + (state.dirty ? '  |  unsaved changes' : '');
     $('btn-save').disabled = res.errors.length > 0;
+    $('btn-export-th').disabled = res.errors.length > 0;
     $('btn-undo').disabled = !state.undo.length;
     $('btn-redo').disabled = !state.redo.length;
   }
@@ -449,12 +452,36 @@
       ' K (' + th.n + ' cells, ' + src + ').';
   }
 
+  /**
+   * The SHA-256 of the thermal network file an export would write, and in embed mode (?embed=1) the message to the
+   * parent window. Called after every change of the layout or of the thermal options.
+   */
+  function updateOutputs() {
+    var res = C.validate(state.layout);
+    var th = res.errors.length ? { error: 'layout errors' } : thermalNetworkFile();
+    $('th-sha').textContent = th.error ? '-' : th.sha256;
+    if (!EMBED) return;
+    var ok = !res.errors.length;
+    var layoutText = ok ? C.serialize(state.layout) : null;
+    window.parent.postMessage({
+      type: 'bms-sils/layout-editor',
+      version: 1,
+      layout_text: layoutText,
+      layout_sha256: ok ? C.sha256Hex(layoutText) : null,
+      thermal_text: th.error ? null : th.text,
+      thermal_sha256: th.error ? null : th.sha256,
+      errors: res.errors.length,
+      warnings: res.warnings.length
+    }, '*');
+  }
+
   function render() {
     draw();
     drawPalette();
     drawProps();
     drawChecks();
     drawThermal();
+    updateOutputs();
   }
 
   /** During a drag only the canvas is redrawn, once per animation frame. */
@@ -763,16 +790,27 @@
   // ---------------------------------------------------------------------------------------------------------------
   // files
 
-  function loadText(text, name) {
+  function loadText(text, name, opts) {
     var res = C.parseText(text);
     if (!res.layout || typeof res.layout !== 'object' || Array.isArray(res.layout)) {
       alert('Cannot open ' + name + ':\n' + res.errors.map(function (x) { return x.msg; }).join('\n'));
       return;
     }
     var L = res.layout;
+    var dropped = false;
     if (!Number.isInteger(L.ns) || !Number.isInteger(L.np)) {
       alert('Cannot open ' + name + ': ns and np must be integers.');
       return;
+    }
+    // Fields the layout/1 schema does not name are errors; the editor never writes them. Offer to drop them now
+    // (they stay listed as errors, and block a save, when the user keeps them).
+    var unknown = C.dropUnknownFields(C.clone(L));
+    if (unknown.length && (opts && opts.dropUnknown !== undefined ? opts.dropUnknown : confirm(name + ' has ' +
+      unknown.length + ' field(s) that the layout/1 schema refuses:\n  ' + unknown.slice(0, 12).join('\n  ') +
+      (unknown.length > 12 ? '\n  ...' : '') + '\n\nDrop them? (Fields inside "plugin" are kept.)'))) {
+      C.dropUnknownFields(L);
+      res = { layout: L, errors: [], warnings: [] }; // the opened bytes no longer describe the layout
+      dropped = true;
     }
     if (!Array.isArray(L.cells)) L.cells = [];
     if (!Array.isArray(L.sensors)) L.sensors = [];
@@ -781,7 +819,7 @@
     state.undo = [];
     state.redo = [];
     state.selected = null;
-    state.dirty = false;
+    state.dirty = dropped;
     state.loadIssues = res;
     syncSettings();
     fitView();
@@ -796,6 +834,70 @@
     reader.readAsText(file, 'utf-8');
   }
 
+  /** The name a save gives the layout file: the "File name" field, made safe, ending in .layout.json. */
+  function layoutFileName() {
+    var name = ($('in-name').value || '').trim() || (state.layout.ns + 's' + state.layout.np + 'p_custom.layout.json');
+    name = name.replace(/[\\/:*?"<>|]/g, '_');
+    if (!/\.layout\.json$/.test(name)) name = name.replace(/\.json$/, '') + '.layout.json';
+    return name;
+  }
+
+  /** Writes text to a file the user picks (or a download). Returns the name written, or null when cancelled. */
+  async function writeFile(text, name, description) {
+    // endings: 'transparent' keeps the LF bytes exactly as they were serialised
+    var blob = new Blob([text], { type: 'application/json', endings: 'transparent' });
+    try {
+      if (window.showSaveFilePicker) {
+        var handle = await window.showSaveFilePicker({
+          suggestedName: name,
+          types: [{ description: description, accept: { 'application/json': ['.json'] } }]
+        });
+        var w = await handle.createWritable();
+        await w.write(blob);
+        await w.close();
+        return handle.name || name;
+      }
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      return name;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return null;
+      alert('Saving failed: ' + err);
+      return null;
+    }
+  }
+
+  /**
+   * The thermal network file of the current layout with the options of the thermal preview (gap medium k, base
+   * plate): {text, sha256, name} or {error}. Its layout.sha256 is that of the bytes a save writes.
+   */
+  function thermalNetworkFile() {
+    var layoutText = C.serialize(state.layout);
+    var layoutName = layoutFileName();
+    var res = C.thermalNetworkDocument(state.layout, {
+      kGap: parseFloat($('th-k').value),
+      basePlate: $('th-base').checked,
+      layoutFile: layoutName,
+      layoutSha256: C.sha256Hex(layoutText)
+    });
+    if (res.error) return { error: res.error };
+    var text = C.thermalNetworkText(res.doc);
+    return { text: text, sha256: C.sha256Hex(text), name: C.networkFileName(layoutName) };
+  }
+
+  async function exportThermal() {
+    var f = thermalNetworkFile();
+    if (f.error) { alert('No thermal network file: ' + f.error); return; }
+    var name = await writeFile(f.text, f.name, 'Thermal network file');
+    if (name === null) return;
+    $('th-sha').textContent = f.sha256;
+    $('status').textContent = 'Exported ' + name + ' for layout ' + layoutFileName() + '  |  SHA-256 ' + f.sha256;
+  }
+
   async function save() {
     var res = C.validate(state.layout);
     if (res.errors.length) {
@@ -803,34 +905,8 @@
       return;
     }
     var text = C.serialize(state.layout);
-    var name = ($('in-name').value || '').trim() || (state.layout.ns + 's' + state.layout.np + 'p_custom.layout.json');
-    name = name.replace(/[\\/:*?"<>|]/g, '_');
-    if (!/\.layout\.json$/.test(name)) name = name.replace(/\.json$/, '') + '.layout.json';
-    // endings: 'transparent' keeps the LF bytes exactly as serialize() wrote them
-    var blob = new Blob([text], { type: 'application/json', endings: 'transparent' });
-    try {
-      if (window.showSaveFilePicker) {
-        var handle = await window.showSaveFilePicker({
-          suggestedName: name,
-          types: [{ description: 'Layout file', accept: { 'application/json': ['.json'] } }]
-        });
-        var w = await handle.createWritable();
-        await w.write(blob);
-        await w.close();
-        name = handle.name || name;
-      } else {
-        var a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = name;
-        document.body.appendChild(a);
-        a.click();
-        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-      }
-    } catch (err) {
-      if (err && err.name === 'AbortError') return;
-      alert('Saving failed: ' + err);
-      return;
-    }
+    var name = await writeFile(text, layoutFileName(), 'Layout file');
+    if (name === null) return;
     state.fileName = name;
     $('in-name').value = name;
     state.dirty = false;
@@ -888,11 +964,27 @@
     $('btn-redo').addEventListener('click', redo);
     $('btn-view').addEventListener('click', fitView);
     $('btn-apply').addEventListener('click', applySettings);
-    $('in-name').addEventListener('change', function () { state.fileName = $('in-name').value.trim(); });
-    ['th-q', 'th-amb', 'th-k', 'th-base', 'th-colour'].forEach(function (id) {
+    // the layout's name is part of its thermal network file (layout.file)
+    $('in-name').addEventListener('change', function () { state.fileName = $('in-name').value.trim(); updateOutputs(); });
+    ['th-q', 'th-amb', 'th-colour'].forEach(function (id) {
       $(id).addEventListener('input', function () { draw(); drawThermal(); });
       $(id).addEventListener('change', function () { draw(); drawThermal(); });
     });
+    // the gap medium and the base plate are options of the thermal network file as well
+    ['th-k', 'th-base'].forEach(function (id) {
+      $(id).addEventListener('input', function () { draw(); drawThermal(); updateOutputs(); });
+      $(id).addEventListener('change', function () { draw(); drawThermal(); updateOutputs(); });
+    });
+    $('btn-export-th').addEventListener('click', exportThermal);
+    if (EMBED) {
+      window.addEventListener('message', function (e) {
+        var m = e.data;
+        if (e.source !== window.parent || !m || m.type !== 'bms-sils/layout-editor/load' || m.version !== 1 ||
+          typeof m.layout_text !== 'string') return;
+        state.dirty = false; // the parent owns the layout; no "discard changes?" question
+        loadText(m.layout_text, state.fileName || 'embedded.layout.json');
+      });
+    }
 
     $('palette').addEventListener('pointerdown', function (e) {
       var token = e.target.closest('.token');
@@ -936,7 +1028,8 @@
   window.LayoutEditor = {
     state: state,
     loadText: loadText,
-    serialize: function () { return C.serialize(state.layout); }
+    serialize: function () { return C.serialize(state.layout); },
+    thermalNetworkFile: thermalNetworkFile
   };
 
   init();
