@@ -1,6 +1,6 @@
 # BMS SILS pack: virtual battery pack plugins and layout editor
 
-This private repository holds the virtual battery pack of the BMS SILS capstone platform: the pack plugins (module
+This repository (public since 2026-12-14, MIT licence) holds the virtual battery pack of the BMS SILS capstone platform: the pack plugins (module
 M04 PACK) and the drag-and-drop layout editor with its layout files (module M05 LAYOUT). The teammate owns it and
 works here; the team lead reviews and imports releases. Everything else (the closed loop, sensing, fault injection,
 the DUT, FET control, judging, evidence, the UI) lives in the platform repository
@@ -193,3 +193,9 @@ which can be newer than the locked tag. Paths marked S1 came with step S1 and ar
 | module map | [`contracts/modules.yaml`](https://github.com/bms-sils-team/BMS-sils-Application/blob/main/contracts/modules.yaml) (S1) | owners and allowed dependencies of every module |
 | data sources and licences | [`docs/data_sources.md`](https://github.com/bms-sils-team/BMS-sils-Application/blob/main/docs/data_sources.md), [`docs/data_manifest.yaml`](https://github.com/bms-sils-team/BMS-sils-Application/blob/main/docs/data_manifest.yaml), [`docs/references.md`](https://github.com/bms-sils-team/BMS-sils-Application/blob/main/docs/references.md) | public datasets with licence and citation ([`THIRD_PARTY.md`](THIRD_PARTY.md)) |
 | the M50T cell | [`docs/identification_m50t.md`](https://github.com/bms-sils-team/BMS-sils-Application/blob/main/docs/identification_m50t.md), [`references/M50T_SPEC_REFERENCE.md`](https://github.com/bms-sils-team/BMS-sils-Application/blob/main/references/M50T_SPEC_REFERENCE.md) | the identified cell model and the datasheet values |
+
+## License
+
+The code and documents of this repository are under the MIT License ([`LICENSE`](LICENSE)), copyright 2026 the
+BMS SILS team. Material of others keeps its own terms; what may be here, its licence and its citation:
+[`THIRD_PARTY.md`](THIRD_PARTY.md).
