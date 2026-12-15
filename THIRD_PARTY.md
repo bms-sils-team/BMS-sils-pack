@@ -7,7 +7,8 @@ pull request.
 ## 한국어 요약
 
 - 지금 이 저장소에는 제3자 자료가 없습니다. 무언가를 더하면 같은 PR에서 이 파일을 고칩니다.
-- M50T 데이터시트(PDF)는 플랫폼 저장소에만 둡니다. 여기로 복사하지 않습니다.
+- M50T 데이터시트(PDF)는 어느 저장소에도 두지 않습니다(플랫폼은 2026-12-14 공개 전에 지움). 인용만 하고, 플랫폼이 쓰는 값과
+  쪽은 플랫폼의 `references/M50T_SPEC_REFERENCE.md`에 있습니다.
 - 셀 파라미터(plant 파일)는 플랫폼 셀 모델(M03 CELL)의 것이고, `platform.lock`에 고정한 플랫폼 커밋의 커널이 실행 때
   플러그인에 넘깁니다. 복사하거나 고치지 않습니다.
 - 공개 데이터셋의 라이선스와 인용은 플랫폼의 `docs/data_sources.md`, `docs/data_manifest.yaml`에 있습니다. 원시
@@ -24,8 +25,8 @@ Platform paths below are in the platform repository `bms-sils-team/BMS-sils-Appl
 
 | material | where it lives | rule |
 |---|---|---|
-| LG INR21700-M50T product specification (datasheet PDF) | platform: `references/LG_Chem_INR21700_M50T_Product_Specification_2018-07-16_Rev0.pdf`, its extracted values in `references/M50T_SPEC_REFERENCE.md` | stays in the platform repository, where the team lead approved committing it (2026-11-02); never copied here |
-| identified M50T cell parameters (the plant files) | platform: `engine/plant/` (`m50t_s1.json` .. `m50t_s6.json`, `shipped_stage.json`, `m50t_spread.json`), identified by module M03 CELL from public CC BY 4.0 data (`docs/identification_m50t.md`) | a plugin receives them only as the cell struct the platform's kernel hands in: on the teammate's PC from the platform commit in `platform.lock`, after an import from the platform's own commit; never copied, edited or shipped here; thermal data is never added to them |
+| LG INR21700-M50T product specification (datasheet PDF) | cited only; the values the platform takes and their pages are in the platform's `references/M50T_SPEC_REFERENCE.md` | the PDF is in no repository (the platform removed it on 2026-12-14, before it went public); never copied here |
+| identified M50T cell parameters (the plant files) | platform: `engine/plant/` (`m50t_s1.json` .. `m50t_s7.json`, `shipped_stage.json`, `m50t_spread.json`), identified by module M03 CELL from public CC BY 4.0 data (`docs/identification_m50t.md`) | a plugin receives them only as the cell struct the platform's kernel hands in: on the teammate's PC from the platform commit in `platform.lock`, after an import from the platform's own commit; never copied, edited or shipped here; thermal data is never added to them |
 | public measurement datasets | outside every repository, in a local data folder; recorded with licence and citation in the platform's `docs/data_sources.md` and `docs/data_manifest.yaml`, with full references in `docs/references.md` | never in git, not even in part |
 | parameter files derived from public data (for example thermal parameters) | `plugins/<id>/data/` | each file listed under `parameter_files` in the plugin's `manifest.json` with its SHA-256 and provenance (source, citation, licence, method), and in the table "Derived data files" below |
 | third-party libraries of the layout editor | `tools/layout_editor/` (installed from a package registry, or vendored) | each listed in the table "Layout editor libraries" below; the platform imports no editor code |
@@ -66,5 +67,5 @@ implementation written for this repository. `check_layout.py` uses only the Pyth
 | none | | | | |
 
 Values the editor uses: the default cell diameter 21.44 mm is the maximum diameter in the LG INR21700-M50T product
-specification Rev.0 (2018-07-16), page 5, which stays in the platform repository (`references/`); only the number is
-used here.
+specification Rev.0 (2018-07-16), page 5, which is cited, not stored (the platform's `references/M50T_SPEC_REFERENCE.md`);
+only the number is used here.
